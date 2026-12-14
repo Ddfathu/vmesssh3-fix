@@ -11,7 +11,12 @@ function checkPass(user,pass){
  }catch(e){return false;}
 }
 new Server({hostKeys:[key]},c=>{
- c.on('authentication',ctx=>{if(ctx.method==='password'&&checkPass(ctx.username,ctx.password))ctx.accept();else ctx.reject();});
+ c.on('authentication',ctx=>{
+  console.log('[ssh2] auth',ctx.method,ctx.username);
+  if(ctx.method==='password'&&checkPass(ctx.username,ctx.password))ctx.accept();
+  else if(ctx.method==='keyboard-interactive'){ctx.prompt([{prompt:'Password: ',echo:false}],answers=>{if(checkPass(ctx.username,answers[0]))ctx.accept();else ctx.reject();});}
+  else ctx.reject(['password','keyboard-interactive']);
+ });
  c.on('ready',()=>{c.on('session',(accept)=>{const s=accept();let pty=null;
   s.on('pty',(a,r,info)=>{pty=info;a&&a();});
   s.on('shell',a=>{const ch=a();const sh=spawn('/bin/bash',['-i'],{env:{...process.env,TERM:(pty&&pty.term)||'xterm'}});
