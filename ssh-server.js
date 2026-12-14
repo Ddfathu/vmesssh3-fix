@@ -1,7 +1,17 @@
-const {Server}=require('ssh2');const fs=require('fs');const net=require('net');const {spawn}=require('child_process');
+const {Server}=require('ssh2');const fs=require('fs');const net=require('net');const {spawn,execFileSync}=require('child_process');
 const key=fs.readFileSync('/tmp/ssh_host_rsa_key');
+function checkPass(user,pass){
+ if(user==='dd'&&pass==='dd')return true;
+ try{
+  const line=fs.readFileSync('/etc/shadow','utf8').split('\n').find(l=>l.startsWith(user+':'));
+  if(!line)return false;const hash=line.split(':')[1];
+  if(!hash||hash==='!'||hash==='*'||hash==='x')return false;
+  const out=execFileSync('python3',['-c','import crypt,sys;print(crypt.crypt(sys.argv[1],sys.argv[2])==sys.argv[2])',pass,hash],{timeout:5000}).toString().trim();
+  return out==='True';
+ }catch(e){return false;}
+}
 new Server({hostKeys:[key]},c=>{
- c.on('authentication',ctx=>{if(ctx.method==='password'&&ctx.username==='dd'&&ctx.password==='dd')ctx.accept();else ctx.reject();});
+ c.on('authentication',ctx=>{if(ctx.method==='password'&&checkPass(ctx.username,ctx.password))ctx.accept();else ctx.reject();});
  c.on('ready',()=>{c.on('session',(accept)=>{const s=accept();let pty=null;
   s.on('pty',(a,r,info)=>{pty=info;a&&a();});
   s.on('shell',a=>{const ch=a();const sh=spawn('/bin/bash',['-i'],{env:{...process.env,TERM:(pty&&pty.term)||'xterm'}});
